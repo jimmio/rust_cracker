@@ -8,14 +8,15 @@ use std::sync::atomic::Ordering::Relaxed;
 use std::thread;
 
 fn main() {
+    // TODO accept wordlist, hash, and mode from command line
+    // TODO statistics: hashes/sec
     let file = File::open("./dictionary_no_match.txt").unwrap();
     let reader = BufReader::new(file);
     let hash: &str = "5eb63bbbe01eeed093cb22bb8f5acdc3";
     let hash_bytes = hex!("5eb63bbbe01eeed093cb22bb8f5acdc3").to_vec();
     let mode = "md5";
     let candidates: Vec<String> = reader.lines().map(|l| l.unwrap()).collect();
-    let m_candidates = Mutex::new(candidates);
-    // break the loop on success or empty dictionary
+    let candidates_mutex = Mutex::new(candidates);
     let no_more_candidates = AtomicBool::new(false);
     let match_found = AtomicBool::new(false);
 
@@ -24,7 +25,7 @@ fn main() {
         for _t in 1..=100 {
             s.spawn(|| {
                 while !no_more_candidates.load(Relaxed) && !match_found.load(Relaxed) {
-                    let candidate = m_candidates.lock().unwrap().pop();
+                    let candidate = candidates_mutex.lock().unwrap().pop();
                     if candidate.is_none() {
                         no_more_candidates.store(true, Relaxed);
                     } else {

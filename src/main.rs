@@ -8,37 +8,48 @@ use std::sync::atomic::Ordering::Relaxed;
 use std::thread;
 
 fn main() {
-    let file = File::open("./dictionary.txt").unwrap();
+    let file = File::open("./dictionary_no_match.txt").unwrap();
     let reader = BufReader::new(file);
     let hash: &str = "5eb63bbbe01eeed093cb22bb8f5acdc3";
-    let hash_bytes = hex!("5eb63bbbe01eeed093cb22bb8f5acdc3");
+    let hash_bytes = hex!("5eb63bbbe01eeed093cb22bb8f5acdc3").to_vec();
+    let mode = "md5";
     let candidates: Vec<String> = reader.lines().map(|l| l.unwrap()).collect();
     let m_candidates = Mutex::new(candidates);
     // break the loop on success or empty dictionary
-    let break_the_loop = AtomicBool::new(false);
+    let no_more_candidates = AtomicBool::new(false);
+    let match_found = AtomicBool::new(false);
 
     thread::scope(|s| {
         // spawn 100 threads
         for _t in 1..=100 {
             s.spawn(|| {
-                dbg!(thread::current());
-                while break_the_loop.load(Relaxed) == false {
+                while !no_more_candidates.load(Relaxed) && !match_found.load(Relaxed) {
                     let candidate = m_candidates.lock().unwrap().pop();
                     if candidate.is_none() {
-                        println!("No matches found.");
-                        break_the_loop.store(true, Relaxed);
+                        no_more_candidates.store(true, Relaxed);
                     } else {
                         let candidate = candidate.unwrap();
-                        let mut hasher = Md5::new();
-                        hasher.update(&candidate);
-                        let result = hasher.finalize();
-                        if result == hash_bytes.into() {
+                        let mut result: Vec<u8> = vec![];
+                        if mode == "md5" {
+                            result = md5_hash(&candidate);
+                        }
+                        if result == hash_bytes {
                             println!("\n{}:{}", hash, &candidate);
-                            break_the_loop.store(true, Relaxed);
+                            match_found.store(true, Relaxed);
                         }
                     }
                 }
             });
         }
     });
+
+    if no_more_candidates.load(Relaxed) {
+        println!("No matches found.");
+    }
+}
+
+fn md5_hash(candidate: &String) -> Vec<u8> {
+    let mut hasher = Md5::new();
+    hasher.update(&candidate);
+    hasher.finalize().to_vec()
 }
